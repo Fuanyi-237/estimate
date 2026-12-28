@@ -31,6 +31,12 @@
     "plugins": [
       "expo-sqlite",
       "expo-sharing"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8b9c1c9e-8184-452d-a537-c093457e0e71"
+      }
+    },
+    "owner": "fuanyi237"
   }
 }
