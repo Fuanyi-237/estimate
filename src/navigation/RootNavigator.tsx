@@ -9,6 +9,7 @@ import DocumentsScreen from '../screens/DocumentsScreen';
 import DocumentEditorScreen from '../screens/DocumentEditorScreen';
 import CustomersScreen from '../screens/CustomersScreen';
 import UnitsScreen from '../screens/UnitsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 
 const Tabs = createBottomTabNavigator<RootTabsParamList>();
 const DocsStack = createNativeStackNavigator<DocumentsStackParamList>();
@@ -34,7 +35,9 @@ export default function RootNavigator() {
                 ? 'file-document-edit-outline'
                 : route.name === 'CustomersTab'
                   ? 'account-group-outline'
-                  : 'tape-measure';
+                  : route.name === 'UnitsTab'
+                    ? 'tape-measure'
+                    : 'cog-outline';
             return <MaterialCommunityIcons name={icon as any} color={color} size={size} />;
           },
         })}
@@ -42,6 +45,7 @@ export default function RootNavigator() {
         <Tabs.Screen name="DocumentsTab" component={DocumentsStack} options={{ title: 'Docs' }} />
         <Tabs.Screen name="CustomersTab" component={CustomersScreen} options={{ title: 'Customers' }} />
         <Tabs.Screen name="UnitsTab" component={UnitsScreen} options={{ title: 'Units' }} />
+        <Tabs.Screen name="SettingsTab" component={SettingsScreen} options={{ title: 'Settings' }} />
       </Tabs.Navigator>
     </NavigationContainer>
   );

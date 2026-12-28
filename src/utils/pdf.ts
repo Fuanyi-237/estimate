@@ -1,14 +1,33 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import type { Document, LineItem } from '../types';
-import { calcTotals } from './totals';
+import type { BusinessProfile, Customer, Document, LineItem } from '../types';
+import { calcTotals, lineAmount } from './totals';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-export async function exportDocumentPdf(doc: Document, items: LineItem[]): Promise<void> {
+export async function exportDocumentPdf(
+  doc: Document,
+  items: LineItem[],
+  extras: { business?: BusinessProfile | null; customer?: Customer | null } = {}
+): Promise<void> {
   const totals = calcTotals(items, doc.taxRate, doc.discountRate);
+  const business = extras.business ?? null;
+  const customer = extras.customer ?? null;
+
+  const businessLines = [business?.phone, business?.email, business?.address]
+    .filter(Boolean)
+    .map((l) => `<div class="muted">${esc(l as string)}</div>`)
+    .join('');
+
+  const customerLines = [
+    customer?.phone ? `Phone: ${customer.phone}` : null,
+    customer?.email ? `Email: ${customer.email}` : null,
+  ]
+    .filter(Boolean)
+    .map((l) => `<div class="muted">${esc(l as string)}</div>`)
+    .join('');
 
   const html = `
   <html>
@@ -31,20 +50,26 @@ export async function exportDocumentPdf(doc: Document, items: LineItem[]): Promi
     <body>
       <div class="row">
         <div>
-          <h1>${doc.type === 'quote' ? 'Quote' : 'Invoice'} ${esc(doc.number)}</h1>
+          ${business?.name ? `<div style="font-size: 16px; font-weight: 700;">${esc(business.name)}</div>` : ''}
+          ${businessLines}
+          <h1 style="margin-top: 12px;">${doc.type === 'quote' ? 'Quote' : 'Invoice'} ${esc(doc.number)}</h1>
           <div class="muted">Date: ${esc(new Date(doc.createdAt).toLocaleString())}</div>
-          <div class="muted">Customer: ${esc(doc.customerName || '—')}</div>
+          <div class="muted">Customer: ${esc(doc.customerName || customer?.name || '—')}</div>
+          ${customerLines}
+          ${doc.type === 'invoice' && doc.dueDate ? `<div class="muted">Due date: ${esc(doc.dueDate)}</div>` : ''}
+          ${doc.type === 'quote' && doc.validUntil ? `<div class="muted">Valid until: ${esc(doc.validUntil)}</div>` : ''}
         </div>
       </div>
 
       <table>
         <thead>
           <tr>
-            <th style="width: 40%">Item</th>
-            <th style="width: 10%">Qty</th>
-            <th style="width: 15%">Unit</th>
+            <th style="width: 36%">Item</th>
+            <th style="width: 8%">Qty</th>
+            <th style="width: 11%">Unit</th>
             <th style="width: 15%" class="num">Unit Price</th>
-            <th style="width: 20%" class="num">Amount</th>
+            <th style="width: 8%" class="num">Disc %</th>
+            <th style="width: 22%" class="num">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -52,11 +77,12 @@ export async function exportDocumentPdf(doc: Document, items: LineItem[]): Promi
             .map(
               (i) => `
             <tr>
-              <td>${esc(i.name)}</td>
+              <td>${esc(i.name)}${i.category ? `<div class="muted">${esc(i.category)}</div>` : ''}</td>
               <td class="num">${i.qty}</td>
               <td>${esc(i.unitName)}</td>
               <td class="num">${i.unitPrice}</td>
-              <td class="num">${(i.qty * i.unitPrice).toFixed(2)}</td>
+              <td class="num">${i.discount ? `${i.discount}%` : ''}</td>
+              <td class="num">${lineAmount(i).toFixed(2)}</td>
             </tr>`
             )
             .join('')}
@@ -68,6 +94,7 @@ export async function exportDocumentPdf(doc: Document, items: LineItem[]): Promi
         <tr><td>Discount (${doc.discountRate}%)</td><td class="num">-${totals.discount.toFixed(2)} ${esc(doc.currency)}</td></tr>
         <tr><td>Tax (${doc.taxRate}%)</td><td class="num">${totals.tax.toFixed(2)} ${esc(doc.currency)}</td></tr>
         <tr><td class="grand">Total</td><td class="num grand">${totals.total.toFixed(2)} ${esc(doc.currency)}</td></tr>
+        ${doc.paid ? '<tr><td>Status</td><td class="num grand">PAID</td></tr>' : ''}
       </table>
 
       ${doc.notes ? `<p class="muted">Notes: ${esc(doc.notes)}</p>` : ''}

@@ -22,7 +22,7 @@ export default function UnitsScreen() {
   );
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
       <Card>
         <Card.Title title="Units" subtitle="Default + your saved units" />
         <Card.Content style={{ gap: 8 }}>
@@ -60,6 +60,7 @@ export default function UnitsScreen() {
               </View>
               <IconButton
                 icon="delete-outline"
+                accessibilityLabel={`Delete unit ${u.name}`}
                 disabled={u.isDefault}
                 onPress={() => {
                   Alert.alert('Delete unit?', `Remove "${u.name}" from your saved units?`, [
@@ -68,8 +69,12 @@ export default function UnitsScreen() {
                       text: 'Delete',
                       style: 'destructive',
                       onPress: async () => {
-                        await deleteUnit(u.id);
-                        await load();
+                        try {
+                          await deleteUnit(u.id);
+                          await load();
+                        } catch (e: any) {
+                          Alert.alert('Cannot delete unit', e?.message ?? 'Unit is used in documents');
+                        }
                       },
                     },
                   ]);

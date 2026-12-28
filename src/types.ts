@@ -27,6 +27,10 @@ export type Document = {
   currency: string;
   taxRate: number; // percent
   discountRate: number; // percent
+  dueDate?: string | null; // ISO date, invoices only
+  validUntil?: string | null; // ISO date, quotes only
+  paid?: boolean; // invoices only
+  total?: number; // computed, list view only
 };
 
 export type LineItem = {
@@ -38,4 +42,13 @@ export type LineItem = {
   unitName: string;
   unitPrice: number;
   category?: string | null;
+  discount?: number; // percent, per-line
+  sortOrder?: number;
+};
+
+export type BusinessProfile = {
+  name?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
 };

@@ -1,5 +1,7 @@
 export function toNumber(value: string, fallback = 0): number {
-  const n = Number(String(value).replace(',', '.'));
+  const cleaned = String(value).replace(/\s/g, '').replace(',', '.');
+  if (cleaned === '') return fallback;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : fallback;
 }
 
