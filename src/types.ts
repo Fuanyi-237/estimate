@@ -46,6 +46,21 @@ export type LineItem = {
   sortOrder?: number;
 };
 
+export type LetterheadTemplate = 'classic' | 'modern' | 'minimal' | 'elegant';
+
+export type Letterhead = {
+  id: string;
+  name: string;
+  template: LetterheadTemplate;
+  logo?: string | null; // base64 data URI, resized on pick
+  businessName?: string | null;
+  tagline?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  accentColor?: string | null; // hex, used by modern/elegant templates
+};
+
 export type BusinessProfile = {
   name?: string | null;
   phone?: string | null;

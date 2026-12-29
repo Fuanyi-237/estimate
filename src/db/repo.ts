@@ -1,6 +1,14 @@
 import type * as SQLite from 'expo-sqlite';
 import { getDb } from './db';
-import type { BusinessProfile, Customer, Document, DocumentType, LineItem, Unit } from '../types';
+import type {
+  BusinessProfile,
+  Customer,
+  Document,
+  DocumentType,
+  Letterhead,
+  LineItem,
+  Unit,
+} from '../types';
 
 function toIsoNow(): string {
   return new Date().toISOString();
@@ -322,6 +330,80 @@ export async function getDefaultCurrency(): Promise<string> {
 
 export async function setDefaultCurrency(currency: string): Promise<void> {
   await setSetting(DEFAULT_CURRENCY_KEY, currency.trim().toUpperCase() || 'XAF');
+}
+
+const LETTERHEADS_KEY = 'letterheads';
+const ACTIVE_LETTERHEAD_KEY = 'active_letterhead_id';
+
+function newLetterheadId(): string {
+  return `lh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function getLetterheads(): Promise<Letterhead[]> {
+  const raw = await getSetting(LETTERHEADS_KEY);
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as Letterhead[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveLetterheads(list: Letterhead[]): Promise<void> {
+  await setSetting(LETTERHEADS_KEY, JSON.stringify(list));
+}
+
+export async function upsertLetterhead(letterhead: Letterhead): Promise<void> {
+  const list = await getLetterheads();
+  const idx = list.findIndex((l) => l.id === letterhead.id);
+  if (idx >= 0) {
+    list[idx] = letterhead;
+  } else {
+    list.push(letterhead);
+  }
+  await saveLetterheads(list);
+}
+
+export async function deleteLetterhead(id: string): Promise<void> {
+  const list = (await getLetterheads()).filter((l) => l.id !== id);
+  await saveLetterheads(list);
+  if ((await getActiveLetterheadId()) === id) {
+    await setSetting(ACTIVE_LETTERHEAD_KEY, list[0]?.id ?? '');
+  }
+}
+
+export async function getActiveLetterheadId(): Promise<string> {
+  return (await getSetting(ACTIVE_LETTERHEAD_KEY)) ?? '';
+}
+
+export async function setActiveLetterhead(id: string): Promise<void> {
+  await setSetting(ACTIVE_LETTERHEAD_KEY, id);
+}
+
+export async function getActiveLetterhead(): Promise<Letterhead | null> {
+  const id = await getActiveLetterheadId();
+  const list = await getLetterheads();
+  return list.find((l) => l.id === id) ?? list[0] ?? null;
+}
+
+// One-time migration: seed a letterhead from the legacy business profile.
+export async function ensureLetterheads(): Promise<void> {
+  if ((await getLetterheads()).length > 0) return;
+  const profile = await getBusinessProfile();
+  const hasProfile = !!(profile.name || profile.phone || profile.email || profile.address);
+  const seed: Letterhead = {
+    id: newLetterheadId(),
+    name: 'Default',
+    template: 'classic',
+    businessName: profile.name ?? null,
+    phone: profile.phone ?? null,
+    email: profile.email ?? null,
+    address: profile.address ?? null,
+  };
+  await saveLetterheads([seed]);
+  await setSetting(ACTIVE_LETTERHEAD_KEY, seed.id);
+  if (!hasProfile) return;
 }
 
 type BackupData = {

@@ -22,7 +22,8 @@ import { debounce } from '../utils/debounce';
 import {
   addLineItem,
   deleteLineItem,
-  getBusinessProfile,
+  ensureLetterheads,
+  getActiveLetterhead,
   getDocument,
   getNextDocumentNumber,
   listCustomers,
@@ -427,17 +428,18 @@ export default function DocumentEditorScreen({ route, navigation }: DocumentEdit
               onPress={async () => {
                 try {
                   await Promise.all([flushDocSave(), flushItemSaves()]);
-                  const [freshDoc, freshItems, business] = await Promise.all([
+                  await ensureLetterheads();
+                  const [freshDoc, freshItems, letterhead] = await Promise.all([
                     getDocument(id),
                     listLineItems(id),
-                    getBusinessProfile(),
+                    getActiveLetterhead(),
                   ]);
                   if (!freshDoc) return;
                   const customer =
                     freshDoc.customerId != null
                       ? customers.find((c) => c.id === freshDoc.customerId) ?? null
                       : null;
-                  await exportDocumentPdf(freshDoc, freshItems, { business, customer });
+                  await exportDocumentPdf(freshDoc, freshItems, { letterhead, customer });
                 } catch (e: any) {
                   Alert.alert('Export failed', e?.message ?? 'Unknown error');
                 }

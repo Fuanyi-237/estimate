@@ -1,25 +1,111 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import type { BusinessProfile, Customer, Document, LineItem } from '../types';
+import type { Customer, Document, Letterhead, LetterheadTemplate, LineItem } from '../types';
 import { calcTotals, lineAmount } from './totals';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+const SERIF = "Georgia, 'Times New Roman', serif";
+const SANS = "-apple-system, Segoe UI, Roboto, Arial, sans-serif";
+
+function logoImg(logo: string | null | undefined, maxHeight: number): string {
+  if (!logo) return '';
+  return `<img src="${logo}" style="max-height: ${maxHeight}px; max-width: 180px; object-fit: contain;" />`;
+}
+
+function contactLine(lh: Letterhead | null): string {
+  if (!lh) return '';
+  return [lh.phone, lh.email, lh.address].filter(Boolean).map((l) => esc(l as string)).join(' &nbsp;·&nbsp; ');
+}
+
+function headerHtml(lh: Letterhead | null, doc: Document): string {
+  if (!lh) {
+    return `<h1>${doc.type === 'quote' ? 'Quote' : 'Invoice'} ${esc(doc.number)}</h1>
+      <div class="muted">Date: ${esc(new Date(doc.createdAt).toLocaleString())}</div>`;
+  }
+
+  const accent = lh.accentColor || '#1e3a8a';
+  const name = lh.businessName || lh.name;
+  const title = `${doc.type === 'quote' ? 'Quote' : 'Invoice'} ${esc(doc.number)}`;
+  const dateLine = `Date: ${esc(new Date(doc.createdAt).toLocaleString())}`;
+
+  switch (lh.template as LetterheadTemplate) {
+    case 'modern':
+      return `
+        <div style="border-top: 6px solid ${accent}; padding-top: 14px;">
+          <div class="row" style="align-items: flex-start;">
+            <div>
+              ${logoImg(lh.logo, 44)}
+              <div style="font-size: 20px; font-weight: 800; color: ${accent}; letter-spacing: 0.5px;">${esc(name)}</div>
+              ${lh.tagline ? `<div class="muted" style="font-style: italic;">${esc(lh.tagline)}</div>` : ''}
+              <div class="muted">${contactLine(lh)}</div>
+            </div>
+            <div style="text-align: right;">
+              <div style="font-size: 24px; font-weight: 800; color: ${accent};">${doc.type === 'quote' ? 'QUOTE' : 'INVOICE'}</div>
+              <div style="font-size: 13px; color: #555;">${esc(doc.number)}</div>
+            </div>
+          </div>
+          <div class="muted" style="margin-top: 10px;">${dateLine}</div>
+        </div>`;
+
+    case 'minimal':
+      return `
+        <div class="row" style="align-items: flex-start; border-bottom: 1px solid #111; padding-bottom: 10px;">
+          <div>
+            ${logoImg(lh.logo, 40)}
+            <div style="font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px;">${esc(name)}</div>
+            ${lh.tagline ? `<div class="muted">${esc(lh.tagline)}</div>` : ''}
+          </div>
+          <div style="text-align: right;">
+            <div class="muted">${contactLine(lh)}</div>
+          </div>
+        </div>
+        <h1 style="margin-top: 18px; font-size: 20px;">${title}</h1>
+        <div class="muted">${dateLine}</div>`;
+
+    case 'elegant':
+      return `
+        <div style="text-align: center; font-family: ${SERIF};">
+          ${logoImg(lh.logo, 52)}
+          <div style="font-size: 24px; font-weight: 400; letter-spacing: 3px; text-transform: uppercase;">${esc(name)}</div>
+          ${lh.tagline ? `<div class="muted" style="font-style: italic;">${esc(lh.tagline)}</div>` : ''}
+          <div class="muted" style="margin-top: 4px;">${contactLine(lh)}</div>
+          <div style="border-top: 1px solid ${accent}; margin: 12px auto 0; width: 60%;"></div>
+          <div style="border-bottom: 1px solid ${accent}; margin-top: 2px; width: 60%;"></div>
+        </div>
+        <div style="text-align: center; margin-top: 16px;">
+          <div style="font-family: ${SERIF}; font-size: 18px; letter-spacing: 2px; text-transform: uppercase;">${doc.type === 'quote' ? 'Quote' : 'Invoice'}</div>
+          <div class="muted">${esc(doc.number)} &nbsp;·&nbsp; ${dateLine}</div>
+        </div>`;
+
+    case 'classic':
+    default:
+      return `
+        <div style="text-align: center;">
+          ${logoImg(lh.logo, 56)}
+          <div style="font-size: 20px; font-weight: 700;">${esc(name)}</div>
+          ${lh.tagline ? `<div class="muted" style="font-style: italic;">${esc(lh.tagline)}</div>` : ''}
+          <div class="muted">${contactLine(lh)}</div>
+          <div style="border-top: 2px solid ${accent}; margin: 12px auto 0; width: 100%;"></div>
+          <div style="border-bottom: 1px solid ${accent}; margin-top: 2px; width: 100%;"></div>
+        </div>
+        <div style="text-align: center; margin-top: 14px;">
+          <h1 style="margin: 0; font-size: 20px;">${title}</h1>
+          <div class="muted">${dateLine}</div>
+        </div>`;
+  }
+}
+
 export async function exportDocumentPdf(
   doc: Document,
   items: LineItem[],
-  extras: { business?: BusinessProfile | null; customer?: Customer | null } = {}
+  extras: { letterhead?: Letterhead | null; customer?: Customer | null } = {}
 ): Promise<void> {
   const totals = calcTotals(items, doc.taxRate, doc.discountRate);
-  const business = extras.business ?? null;
+  const lh = extras.letterhead ?? null;
   const customer = extras.customer ?? null;
-
-  const businessLines = [business?.phone, business?.email, business?.address]
-    .filter(Boolean)
-    .map((l) => `<div class="muted">${esc(l as string)}</div>`)
-    .join('');
 
   const customerLines = [
     customer?.phone ? `Phone: ${customer.phone}` : null,
@@ -29,12 +115,21 @@ export async function exportDocumentPdf(
     .map((l) => `<div class="muted">${esc(l as string)}</div>`)
     .join('');
 
+  const footerName = lh?.businessName || lh?.name || '';
+  const footerHtml = `
+    <div style="position: fixed; bottom: 0; left: 24px; right: 24px;
+      font-family: ${SANS}; font-size: 9px; color: #888;
+      display: flex; justify-content: space-between; border-top: 1px solid #e5e7eb; padding-top: 6px;">
+      <span>${esc(footerName)}</span>
+      <span>${esc(doc.number)} · ${esc(doc.type === 'quote' ? 'Quote' : 'Invoice')}</span>
+    </div>`;
+
   const html = `
   <html>
     <head>
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <style>
-        body { font-family: -apple-system, Segoe UI, Roboto, Arial; padding: 24px; color: #111; }
+        body { font-family: ${SANS}; padding: 24px; color: #111; }
         .row { display: flex; justify-content: space-between; align-items: baseline; }
         h1 { margin: 0 0 6px 0; font-size: 22px; }
         .muted { color: #555; font-size: 12px; }
@@ -48,18 +143,16 @@ export async function exportDocumentPdf(
       </style>
     </head>
     <body>
-      <div class="row">
-        <div>
-          ${business?.name ? `<div style="font-size: 16px; font-weight: 700;">${esc(business.name)}</div>` : ''}
-          ${businessLines}
-          <h1 style="margin-top: 12px;">${doc.type === 'quote' ? 'Quote' : 'Invoice'} ${esc(doc.number)}</h1>
-          <div class="muted">Date: ${esc(new Date(doc.createdAt).toLocaleString())}</div>
-          <div class="muted">Customer: ${esc(doc.customerName || customer?.name || '—')}</div>
-          ${customerLines}
-          ${doc.type === 'invoice' && doc.dueDate ? `<div class="muted">Due date: ${esc(doc.dueDate)}</div>` : ''}
-          ${doc.type === 'quote' && doc.validUntil ? `<div class="muted">Valid until: ${esc(doc.validUntil)}</div>` : ''}
-        </div>
+      ${footerHtml}
+      ${headerHtml(lh, doc)}
+
+      <div class="muted" style="margin-top: 10px;">
+        Customer: ${esc(doc.customerName || customer?.name || '—')}
+        ${customerLines}
       </div>
+      ${doc.type === 'invoice' && doc.dueDate ? `<div class="muted" style="margin-top: 4px;">Due date: ${esc(doc.dueDate)}</div>` : ''}
+      ${doc.type === 'quote' && doc.validUntil ? `<div class="muted" style="margin-top: 4px;">Valid until: ${esc(doc.validUntil)}</div>` : ''}
+      ${doc.type === 'invoice' && doc.paid ? `<div class="muted" style="margin-top: 4px; font-weight: 700;">PAID</div>` : ''}
 
       <table>
         <thead>

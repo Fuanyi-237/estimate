@@ -6,9 +6,16 @@ import { useFocusEffect, type NavigationProp } from '@react-navigation/native';
 import type { DocumentsStackParamList } from '../navigation/types';
 import { createDocument, deleteDocument, duplicateDocument, listDocuments } from '../db/repo';
 import { formatMoney } from '../utils/money';
-import type { Document, DocumentType } from '../types';
+import type { Document, DocumentStatus, DocumentType } from '../types';
 
 type TypeFilter = 'all' | DocumentType;
+
+const STATUS_COLORS: Record<DocumentStatus, string> = {
+  draft: '#64748b',
+  sent: '#1d4ed8',
+  accepted: '#15803d',
+  rejected: '#b91c1c',
+};
 
 export default function DocumentsScreen({
   navigation,
@@ -52,6 +59,15 @@ export default function DocumentsScreen({
     );
   });
 
+  const quoteCount = filtered.filter((d) => d.type === 'quote').length;
+  const invoiceCount = filtered.length - quoteCount;
+  const shownCurrency = filtered[0]?.currency ?? 'XAF';
+  const sameCurrency = filtered.filter((d) => d.currency === shownCurrency);
+  const shownTotal = sameCurrency.reduce((s, d) => s + (d.total ?? 0), 0);
+  const outstanding = sameCurrency
+    .filter((d) => d.type === 'invoice' && !d.paid)
+    .reduce((s, d) => s + (d.total ?? 0), 0);
+
   async function onDuplicate(doc: Document) {
     try {
       const newId = await duplicateDocument(doc.id);
@@ -90,6 +106,34 @@ export default function DocumentsScreen({
           ))}
         </View>
 
+        {filtered.length > 0 ? (
+          <Card>
+            <Card.Content style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ alignItems: 'center' }}>
+                <Text variant="titleLarge">{filtered.length}</Text>
+                <Text variant="bodySmall" style={{ color: '#666' }}>
+                  {quoteCount} quote{quoteCount === 1 ? '' : 's'} · {invoiceCount} invoice
+                  {invoiceCount === 1 ? '' : 's'}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'center' }}>
+                <Text variant="titleLarge">{formatMoney(shownTotal, shownCurrency)}</Text>
+                <Text variant="bodySmall" style={{ color: '#666' }}>
+                  Shown total
+                </Text>
+              </View>
+              <View style={{ alignItems: 'center' }}>
+                <Text variant="titleLarge" style={{ color: outstanding > 0 ? '#b45309' : undefined }}>
+                  {formatMoney(outstanding, shownCurrency)}
+                </Text>
+                <Text variant="bodySmall" style={{ color: '#666' }}>
+                  Unpaid invoices
+                </Text>
+              </View>
+            </Card.Content>
+          </Card>
+        ) : null}
+
         {filtered.length === 0 ? (
           <Card>
             <Card.Title
@@ -121,7 +165,7 @@ export default function DocumentsScreen({
                   .join(' • ')
               }
               right={() => (
-                <Chip style={{ marginRight: 12 }}>
+                <Chip style={{ marginRight: 12, backgroundColor: `${STATUS_COLORS[doc.status]}22` }} textStyle={{ color: STATUS_COLORS[doc.status] }}>
                   {doc.status}
                 </Chip>
               )}
